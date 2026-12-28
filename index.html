@@ -25,7 +25,9 @@ h1{font-size:21px;margin:0;line-height:1.2}
 header p{margin:0;text-align:right;font-size:16px;font-variant-numeric:tabular-nums}
 #board{position:relative;overflow:hidden;isolation:isolate}
 .tile{position:absolute;padding:0;background:none;z-index:var(--z);transition:transform .12s}
-.sh{fill:#000;opacity:.28;transition:transform .12s,opacity .12s}.sh.low{opacity:0}
+/* halo: one group per layer, so overlaps stay even and only lower layers get darker */
+.halo{position:absolute;inset:0;pointer-events:none}.halo i{position:absolute;background:#000}.halo i.gone{display:none}
+.sh{fill:#000;opacity:0;transition:transform .12s,opacity .12s}.sh.low{opacity:0}
 .tile.sel{z-index:calc(var(--z) + 50);transform:translate(-2px,-5px) scale(1.05)}.tile.sel .sh{opacity:.4;transform:translate(7px,9px)}
 #fx{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:5}
 #fx *{pointer-events:none}#fx i{position:absolute;width:7px;height:7px;margin:-3px;border-radius:2px}
@@ -299,20 +301,23 @@ const ROTATION = ["clear", "pictures"]; // PRG-9
 const setFor = level => SETS[p.set] ? p.set : ROTATION[Math.floor((level - 1) / 10) % ROTATION.length];
 const LABEL = { undo: "Zurück", shuffle: "Mischen", hint: "Tipp" };
 const STARS_PER_JOKER = 5, MAX_JOKERS = 10; // HLF-5, HLF-6
+const HALO = { opacity: 0.62, solid: 2, fade: 9 }; // half strength at "solid" pt from the tile, gone "fade" pt further out (for 56 pt tiles)
 const GAP = 1.5, FX_MS = 360; // space between tiles in pt, length of the removal effect (EFF-1)
 const time = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+const VERSION = 8; // raise with every build that testers get
 const LAYOUT = 2; // raise when boards change, so an old half-played board is not mixed with a new one
 let checkTimer = 0, lastFx = "";
 
 // p: progress over all levels, g: the running game, both saved after every move (SPS-1)
 let p = { set: "auto", level: 1, stars: {}, done: {}, fails: {}, jokers: 0, log: [] }, g = null;
+let halos = [];
 let lv = null, els = [], picked = -1, tileW = 0;
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.p) { p = Object.assign(p, s.p); g = s.g; } } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ p, g })); } catch (e) {} };
 
 function start(level, keep) {
   clearTimeout(checkTimer); p.level = level; picked = -1; $("veil").hidden = true; $("wait").hidden = false;
-  els.forEach(e => e.remove()); els = [];
+  els.forEach(e => e.remove()); els = []; document.querySelectorAll(".halo").forEach(e => e.remove()); halos = [];
   setTimeout(() => { // let the waiting text appear first
     lv = makeLevel(level);
     if (!keep || !g || g.v !== LAYOUT || g.level !== level || g.here.length !== lv.count) {
@@ -327,6 +332,11 @@ function start(level, keep) {
 }
 function build() {
   const top = Math.max(...lv.tiles.map(t => t.z));
+  const groups = [];
+  for (let z = 0; z <= top; z++) {
+    const e = document.createElement("div"); e.className = "halo"; e.style.opacity = HALO.opacity; e.style.zIndex = z * 100 - 1; $("board").append(e); groups.push(e);
+  }
+  halos = lv.tiles.map(t => groups[t.z].appendChild(document.createElement("i")));
   lv.tiles.forEach((t, i) => {
     const b = document.createElement("button");
     b.className = "tile"; b.style.setProperty("--z", t.z * 100 + t.x + t.y);
@@ -343,14 +353,17 @@ function place() { // tile size comes from the screen, so the board also fits iP
   const x0 = Math.min(...xs), y0 = Math.min(...ys), cols = (Math.max(...xs) - x0) / 2 + 1, rows = (Math.max(...ys) - y0) / 2 + 1;
   tileW = Math.min(84, (W - 10 - (COLS - 1) * GAP) / (COLS + d * (zs + 1)), (H - 10 - (rows - 1) * GAP) / (rows * R + d * (zs + 1)));
   const w = tileW, ox = (W - (cols - 1) * GAP - w * (cols + d * (1 - zs))) / 2, oy = (H - (rows - 1) * GAP - w * (rows * R + d * (1 - zs))) / 2;
-  lv.tiles.forEach((t, i) => Object.assign(els[i].style, {
-    width: w * 106 / 98 + "px", height: w * 136 / 98 + "px",
-    left: ox + (t.x - x0) / 2 * (w + GAP) - t.z * d * w + "px", top: oy + (t.y - y0) / 2 * (w * R + GAP) - t.z * d * w + "px" }));
+  lv.tiles.forEach((t, i) => {
+    const left = ox + (t.x - x0) / 2 * (w + GAP) - t.z * d * w, top = oy + (t.y - y0) / 2 * (w * R + GAP) - t.z * d * w;
+    const box = { left: left + "px", top: top + "px", width: w * 106 / 98 + "px", height: w * 136 / 98 + "px" }, unit = w / 56;
+    Object.assign(els[i].style, box);
+    Object.assign(halos[i].style, box, { borderRadius: w * 0.11 + "px", boxShadow: `0 0 ${HALO.fade * unit}px ${HALO.solid * unit}px #000` });
+  });
 }
 function refresh() {
   const set = setFor(g.level), { names, bodies } = SETS[set];
   els.forEach((e, i) => {
-    e.classList.toggle("gone", !g.here[i]); e.classList.toggle("sel", i === picked); e.classList.remove("hint");
+    e.classList.toggle("gone", !g.here[i]); halos[i].classList.toggle("gone", !g.here[i]); e.classList.toggle("sel", i === picked); e.classList.remove("hint");
     e.disabled = !g.here[i]; e.setAttribute("aria-label", names[g.motif[i]]);
     e.querySelector(".body").setAttribute("href", "#" + (bodies[String(g.motif[i] + 1).padStart(2, "0")] || "tile-body"));
     e.querySelector(".face").setAttribute("href", `#${set}-${g.motif[i]}`);
@@ -471,7 +484,7 @@ function check() {
 }
 function log(result) {
   if (g.logged) return; g.logged = true;
-  p.log.push({ l: g.level, t: SETS[setFor(g.level)].label, r: result, s: g.sec, n: g.here.filter(Boolean).length, u: g.used, b: g.blocked, m: g.miss, f: g.wrong || 0, w: Math.round(tileW) });
+  p.log.push({ v: VERSION, l: g.level, t: SETS[setFor(g.level)].label, r: result, s: g.sec, n: g.here.filter(Boolean).length, u: g.used, b: g.blocked, m: g.miss, f: g.wrong || 0, w: Math.round(tileW) });
   p.log = p.log.slice(-200);
 }
 function won() {
@@ -511,7 +524,7 @@ function chips(list) {
   return d;
 }
 function menu() {
-  show("Menü", `${Object.keys(p.stars).length} Sterne, ${p.jokers} Joker. Prototyp zum Testen, alles bleibt auf diesem Gerät.`, [["Weiterspielen", () => { close(); check(); }], ["Level neu starten", () => go(g.level), 1], ["Testprotokoll", report, 1]]);
+  show("Menü", `${Object.keys(p.stars).length} Sterne, ${p.jokers} Joker. Prototyp Version ${VERSION}, alles bleibt auf diesem Gerät.`, [["Weiterspielen", () => { close(); check(); }], ["Level neu starten", () => go(g.level), 1], ["Testprotokoll", report, 1]]);
   const c = $("card"), h = t => { const e = document.createElement("h3"); e.textContent = t; c.append(e); };
   h("Steine"); // applies at once here, so testers can compare sets on the same board (the app follows UI-5)
   const pick = document.createElement("div"); pick.className = "chips";
@@ -530,8 +543,8 @@ function menu() {
   if (open.length) { h("Hier fehlt noch der Stern"); c.append(chips(open)); }
 }
 function report() {
-  const lines = p.log.map(e => `Level ${e.l}${e.t ? ` (${e.t})` : ""}: ${e.r}, ${time(e.s)} min, ${e.n} Steine übrig, Hilfen ${e.u}, falsche Paare ${e.f || 0}, gesperrte Steine getippt ${e.b}, daneben ${e.m}, Steinbreite ${e.w} pt`);
-  const text = `Mahjongg-Prototyp, Bildschirm ${innerWidth} x ${innerHeight} pt, Steinbreite jetzt ${tileW.toFixed(1)} pt\n` + (lines.join("\n") || "Noch kein Level beendet.");
+  const lines = p.log.map(e => `V${e.v || "?"} Level ${e.l}${e.t ? ` (${e.t})` : ""}: ${e.r}, ${time(e.s)} min, ${e.n} Steine übrig, Hilfen ${e.u}, falsche Paare ${e.f || 0}, gesperrte Steine getippt ${e.b}, daneben ${e.m}, Steinbreite ${e.w} pt`);
+  const text = `Mahjongg-Prototyp Version ${VERSION}, Bildschirm ${innerWidth} x ${innerHeight} pt, Steinbreite jetzt ${tileW.toFixed(1)} pt\n` + (lines.join("\n") || "Noch kein Level beendet.");
   show("Testprotokoll", "Kopieren und an den Entwickler schicken.", []);
   const c = $("card"), t = document.createElement("textarea"); t.id = "log"; t.readOnly = true; t.value = text; c.append(t);
   const add = (label, run, alt) => { const b = document.createElement("button"); b.className = "go" + (alt ? " alt" : ""); b.textContent = label; b.onclick = () => run(b); c.append(b); };
