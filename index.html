@@ -37,6 +37,8 @@ header p{margin:0;text-align:right;font-size:16px;font-variant-numeric:tabular-n
 .tile .mark{fill:none;stroke:none;stroke-width:12}.tile .mark+.mark{stroke-width:7}
 .tile.sel .mark{stroke:#5a2e00}.tile.sel .mark+.mark{stroke:#ffc21a}
 .tile.hint{z-index:calc(var(--z) + 50)}.tile.hint .mark{stroke:#06264f}.tile.hint .mark+.mark{stroke:#3d9bff}
+.tile.hint{animation:pulse .5s ease-in-out 3}
+@keyframes pulse{50%{transform:scale(1.16)}} /* EFF-10 */
 .tile.gone{visibility:hidden}
 .tile.no{animation:no .25s}
 @keyframes no{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
@@ -55,6 +57,7 @@ button:disabled{opacity:.42;cursor:default}
 #card h3{margin:18px 0 6px;font-size:18px}
 #card p{margin:0 0 12px;white-space:pre-line}
 #card .go{display:block;width:100%;min-height:54px;margin-top:10px;border-radius:12px;background:#1d5545;color:#fff;font-weight:600;font-size:19px}
+#card .note{margin:16px 0 0;font-size:15px;text-align:center}
 #card .go.alt{background:#e9dfc9;color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:46px;min-width:58px;padding:0 12px;border-radius:10px;background:#e9dfc9;color:var(--ink);font-weight:600}
@@ -64,7 +67,7 @@ button:disabled{opacity:.42;cursor:default}
 input,textarea{font:inherit;border:2px solid #a98a56;border-radius:10px;padding:8px 10px;background:#fff;color:var(--ink);width:100%}
 textarea{height:170px;font-size:14px;-webkit-user-select:text;user-select:text}
 .row button{min-height:48px;padding:0 16px;border-radius:10px;background:#1d5545;color:#fff;font-weight:600}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.tile.hint .mark{stroke-width:20!important}.tile.hint .mark+.mark{stroke-width:13!important}*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <header><h1 id="title">Level 1</h1><p id="info"></p></header>
 <main id="board" aria-label="Spielbrett"><div id="wait">Level wird aufgebaut …</div></main>
@@ -318,7 +321,7 @@ const STARS_PER_JOKER = 5, MAX_JOKERS = 10; // HLF-5, HLF-6
 const HALO = { opacity: 0.62, solid: 2, fade: 9 }; // half strength at "solid" pt from the tile, gone "fade" pt further out (for 56 pt tiles)
 const GAP = 1.5, FX_MS = 360; // space between tiles in pt, length of the removal effect (EFF-1)
 const time = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-const VERSION = 11; // raise with every build that testers get
+const VERSION = 12; // raise with every build that testers get
 const LAYOUT = 2; // raise when boards change, so an old half-played board is not mixed with a new one
 let checkTimer = 0, lastFx = "";
 
@@ -487,7 +490,8 @@ function hint() {
   if (!g.shown || g.shown.state !== state) g.shown = { state, n: 0 };
   const pair = order[g.shown.n % order.length];
   if (g.shown.n < order.length) pay("hint"); // pairs already paid for are repeated for free
-  g.shown.n++; picked = -1; refresh(); pair.forEach(i => els[i].classList.add("hint")); save();
+  g.shown.n++; picked = -1; refresh(); void $("board").offsetWidth; // lets the pulse restart when the same pair is shown again
+  pair.forEach(i => els[i].classList.add("hint")); save();
 }
 
 function check() {
@@ -543,46 +547,55 @@ function chips(list) {
   for (const l of list) { const b = document.createElement("button"); b.textContent = l; b.setAttribute("aria-label", "Level " + l); b.onclick = () => go(l); d.append(b); }
   return d;
 }
-function menu() {
-  show("Menü", `${Object.keys(p.stars).length} Sterne, ${p.jokers} Joker. Prototyp Version ${VERSION}, alles bleibt auf diesem Gerät.`, [["Weiterspielen", () => { close(); check(); }], ["Level neu starten", () => go(g.level), 1], ["Testprotokoll", report, 1]]);
-  const c = $("card"), h = t => { const e = document.createElement("h3"); e.textContent = t; c.append(e); };
-  // both choices apply at once here, so testers can compare on the same board (the app follows UI-5 and UI-15)
+const heading = t => { const e = document.createElement("h3"); e.textContent = t; $("card").append(e); };
+const button = (label, run, alt) => { const b = document.createElement("button"); b.className = "go" + (alt ? " alt" : ""); b.textContent = label; b.onclick = () => run(b); $("card").append(b); return b; };
+const resume = () => { close(); check(); };
+function menu() { // UI-16
+  show("Menü", `${Object.keys(p.stars).length} Sterne, ${p.jokers} Joker`, [["Weiterspielen", resume], ["Neu starten", () => go(g.level), 1], ["Level wählen", levels, 1], ["Aussehen", looks, 1], ["Testprotokoll", report, 1]]);
+  const v = document.createElement("p"); v.className = "note"; v.textContent = `Prototyp Version ${VERSION}, alles bleibt auf diesem Gerät.`; $("card").append(v);
+}
+function levels() {
+  show("Level wählen", `Du bist in Level ${g.level}.`, []);
+  const row = document.createElement("div"); row.className = "row";
+  row.innerHTML = '<input id="num" type="number" inputmode="numeric" min="1" max="10000" placeholder="1 bis 10000" aria-label="Levelnummer"><button>Los</button>';
+  row.lastChild.onclick = () => { const n = Math.floor(+$("num").value); if (n >= 1 && n <= 10000) go(n); else $("num").focus(); };
+  $("card").append(row);
+  heading("Zum Testen"); $("card").append(chips([1, 21, 100, 205, 500, 1005, 5000, 10000]));
+  const open = Object.keys(p.done).filter(l => !p.stars[l]).slice(-12);
+  if (open.length) { heading("Hier fehlt noch der Stern"); $("card").append(chips(open)); }
+  button("Zurück zum Menü", menu, 1);
+}
+function looks() { // all visual options; they apply at once here, so testers can compare on the same board (the app follows UI-5 and UI-15)
+  show("Aussehen", "Änderungen gelten sofort.", []);
   const choose = (title, key, options) => {
-    h(title); const box = document.createElement("div"); box.className = "chips";
+    heading(title); const box = document.createElement("div"); box.className = "chips";
     for (const [k, label, color] of options) {
       const b = document.createElement("button"); b.textContent = label; b.dataset[key] = k; b.setAttribute("aria-pressed", p[key] === k);
       if (color) { b.className = "bg"; b.style.setProperty("--c", color); }
       b.onclick = () => { p[key] = k; refresh(); save(); for (const o of box.children) o.setAttribute("aria-pressed", o === b); };
       box.append(b);
     }
-    c.append(box);
+    $("card").append(box);
   };
   choose("Steine", "set", [["auto", "Automatisch"], ...Object.entries(SETS).map(([k, s]) => [k, s.label])]);
   choose("Stil", "style", [["auto", "Automatisch"], ...Object.entries(STYLES).map(([k, v]) => [k, STYLE_NAMES[k] || k, v.background[1]])]);
   choose("Buttons", "labels", [["off", "Nur Symbole"], ["on", "Mit Text"]]);
-  h("Zu einem Level springen"); c.append(chips([1, 21, 100, 205, 500, 1005, 5000, 10000]));
-  const row = document.createElement("div"); row.className = "row";
-  row.innerHTML = '<input id="num" type="number" inputmode="numeric" min="1" max="10000" placeholder="1 bis 10000" aria-label="Levelnummer"><button>Los</button>';
-  row.lastChild.onclick = () => { const n = Math.floor(+$("num").value); if (n >= 1 && n <= 10000) go(n); else $("num").focus(); };
-  c.append(row);
-  const open = Object.keys(p.done).filter(l => !p.stars[l]).slice(-12);
-  if (open.length) { h("Hier fehlt noch der Stern"); c.append(chips(open)); }
+  button("Weiterspielen", resume).style.marginTop = "22px"; button("Zurück zum Menü", menu, 1);
 }
 function report() {
   const lines = p.log.map(e => `V${e.v || "?"} Level ${e.l}${e.t ? ` (${e.t})` : ""}: ${e.r}, ${time(e.s)} min, ${e.n} Steine übrig, Hilfen ${e.u}, falsche Paare ${e.f || 0}, gesperrte Steine getippt ${e.b}, daneben ${e.m}, Steinbreite ${e.w} pt`);
   const text = `Mahjongg-Prototyp Version ${VERSION}, Bildschirm ${innerWidth} x ${innerHeight} pt, Steinbreite jetzt ${tileW.toFixed(1)} pt\n` + (lines.join("\n") || "Noch kein Level beendet.");
   show("Testprotokoll", "Kopieren und an den Entwickler schicken.", []);
   const c = $("card"), t = document.createElement("textarea"); t.id = "log"; t.readOnly = true; t.value = text; c.append(t);
-  const add = (label, run, alt) => { const b = document.createElement("button"); b.className = "go" + (alt ? " alt" : ""); b.textContent = label; b.onclick = () => run(b); c.append(b); };
-  add("Kopieren", async b => {
+  button("Kopieren", async b => {
     try { await navigator.clipboard.writeText(text); b.textContent = "Kopiert"; }
     catch (e) { t.focus(); t.select(); b.textContent = "Bitte den Text oben kopieren"; }
   });
-  add("Alles zurücksetzen", b => {
+  button("Alles zurücksetzen", b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Wirklich alles löschen?"; return; }
     p = { set: "auto", style: "auto", labels: "off", level: 1, stars: {}, done: {}, fails: {}, jokers: 0, log: [] }; g = null; start(1);
   }, 1);
-  add("Schließen", () => { close(); check(); }, 1);
+  button("Zurück zum Menü", menu, 1);
 }
 $("undo").onclick = undo; $("shuffle").onclick = () => shuffle(); $("hint").onclick = hint; $("menu").onclick = menu;
 setInterval(() => { if (g && !g.logged && !document.hidden && $("veil").hidden) g.sec++; }, 1000); // pauses in dialogs and in the background
