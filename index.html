@@ -37,7 +37,7 @@ header p{margin:0;text-align:right;font-size:16px;font-variant-numeric:tabular-n
 .tile .mark{fill:none;stroke:none;stroke-width:12}.tile .mark+.mark{stroke-width:7}
 .tile.sel .mark{stroke:#5a2e00}.tile.sel .mark+.mark{stroke:#ffc21a}
 .tile.hint{z-index:calc(var(--z) + 50)}.tile.hint .mark{stroke:#06264f}.tile.hint .mark+.mark{stroke:#3d9bff}
-.tile.hint{animation:pulse .5s ease-in-out 3}
+.tile.hint{animation:pulse .5s ease-in-out 2}
 @keyframes pulse{50%{transform:scale(1.16)}} /* EFF-10 */
 .tile.gone{visibility:hidden}
 .tile.no{animation:no .25s}
@@ -61,6 +61,13 @@ button:disabled{opacity:.42;cursor:default}
 #card .go.alt{background:#e9dfc9;color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:46px;min-width:58px;padding:0 12px;border-radius:10px;background:#e9dfc9;color:var(--ink);font-weight:600}
+.looks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.looks button{padding:0 0 5px;border-radius:12px;overflow:hidden;background:#e9dfc9;color:var(--ink);font-size:15px;font-weight:600;line-height:1.3}
+.looks svg{display:block;width:100%;margin-bottom:4px}
+.looks [aria-pressed=true]{outline:4px solid #d98200;outline-offset:1px}
+.two{display:grid;grid-template-columns:2fr 3fr}.two button{padding:0 4px;font-size:17px}
+#card .looks+h3{margin-top:12px}
+.pair{display:grid;grid-template-columns:2fr 3fr;gap:10px;margin-top:8px}
 .chips .bg{background:var(--c);color:#fff}.chips .bg[aria-pressed=true]{background:var(--c);outline:4px solid #d98200;outline-offset:2px}
 .chips [aria-pressed=true]{background:#1d5545;color:#fff}
 .row{display:flex;gap:8px;margin-top:10px}
@@ -321,7 +328,7 @@ const STARS_PER_JOKER = 5, MAX_JOKERS = 10; // HLF-5, HLF-6
 const HALO = { opacity: 0.62, solid: 2, fade: 9 }; // half strength at "solid" pt from the tile, gone "fade" pt further out (for 56 pt tiles)
 const GAP = 1.5, FX_MS = 360; // space between tiles in pt, length of the removal effect (EFF-1)
 const time = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-const VERSION = 12; // raise with every build that testers get
+const VERSION = 13; // raise with every build that testers get
 const LAYOUT = 2; // raise when boards change, so an old half-played board is not mixed with a new one
 let checkTimer = 0, lastFx = "";
 
@@ -551,7 +558,7 @@ const heading = t => { const e = document.createElement("h3"); e.textContent = t
 const button = (label, run, alt) => { const b = document.createElement("button"); b.className = "go" + (alt ? " alt" : ""); b.textContent = label; b.onclick = () => run(b); $("card").append(b); return b; };
 const resume = () => { close(); check(); };
 function menu() { // UI-16
-  show("Menü", `${Object.keys(p.stars).length} Sterne, ${p.jokers} Joker`, [["Weiterspielen", resume], ["Neu starten", () => go(g.level), 1], ["Level wählen", levels, 1], ["Aussehen", looks, 1], ["Testprotokoll", report, 1]]);
+  show("Menü", `${Object.keys(p.stars).length} Sterne, ${p.jokers} Joker`, [["Weiterspielen", resume], ["Neu starten", () => go(g.level), 1], ["Level wählen", levels, 1], ["Darstellung", looks, 1], ["Testprotokoll", report, 1]]);
   const v = document.createElement("p"); v.className = "note"; v.textContent = `Prototyp Version ${VERSION}, alles bleibt auf diesem Gerät.`; $("card").append(v);
 }
 function levels() {
@@ -565,22 +572,39 @@ function levels() {
   if (open.length) { heading("Hier fehlt noch der Stern"); $("card").append(chips(open)); }
   button("Zurück zum Menü", menu, 1);
 }
+const pictureTile = (set, m, suffix, x, y, k) => { // one small tile for the previews
+  const body = (SETS[set].bodies[String(m + 1).padStart(2, "0")] || "tile-body") + suffix;
+  return `<g transform="translate(${x} ${y}) scale(${k})"><use href="#${body}"/><use href="#${set}-${m}"/></g>`;
+};
+const die = (x, y, turn, dots) => `<g transform="translate(${x} ${y}) rotate(${turn})"><rect x="-32" y="-32" width="64" height="64" rx="13" fill="#fffaf0" stroke="#5b5346" stroke-width="4"/>${dots.map(([a, b]) => `<circle cx="${a * 17}" cy="${b * 17}" r="6.5" fill="#5b5346"/>`).join("")}</g>`;
+const DICE = `<rect width="280" height="112" fill="#b9ae98"/>` + die(98, 58, -12, [[-1, -1], [0, 0], [1, 1]]) + die(184, 54, 14, [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]]);
 function looks() { // all visual options; they apply at once here, so testers can compare on the same board (the app follows UI-5 and UI-15)
-  show("Aussehen", "Änderungen gelten sofort.", []);
-  const choose = (title, key, options) => {
-    heading(title); const box = document.createElement("div"); box.className = "chips";
-    for (const [k, label, color] of options) {
-      const b = document.createElement("button"); b.textContent = label; b.dataset[key] = k; b.setAttribute("aria-pressed", p[key] === k);
-      if (color) { b.className = "bg"; b.style.setProperty("--c", color); }
+  show("Darstellung", "", []); $("card").children[1].remove();
+  const names = Object.keys(STYLES), suffixOf = k => (k === names[0] ? "" : "-" + k);
+  const choose = (title, key, options, preview) => {
+    heading(title); const box = document.createElement("div"); box.className = preview ? "looks" : "chips two";
+    for (const [k, label] of options) {
+      const b = document.createElement("button"); b.dataset[key] = k; b.setAttribute("aria-pressed", p[key] === k);
+      if (preview) b.innerHTML = `<svg viewBox="0 0 280 112" aria-hidden="true">${k === "auto" ? DICE : preview(k)}</svg>`;
+      b.append(label);
       b.onclick = () => { p[key] = k; refresh(); save(); for (const o of box.children) o.setAttribute("aria-pressed", o === b); };
       box.append(b);
     }
     $("card").append(box);
   };
-  choose("Steine", "set", [["auto", "Automatisch"], ...Object.entries(SETS).map(([k, s]) => [k, s.label])]);
-  choose("Stil", "style", [["auto", "Automatisch"], ...Object.entries(STYLES).map(([k, v]) => [k, STYLE_NAMES[k] || k, v.background[1]])]);
-  choose("Buttons", "labels", [["off", "Nur Symbole"], ["on", "Mit Text"]]);
-  button("Weiterspielen", resume).style.marginTop = "22px"; button("Zurück zum Menü", menu, 1);
+  const SAMPLES = { clear: [["clear", 2], ["clear", 9], ["clear", 20]], pictures: [["pictures", 0], ["pictures", 20], ["pictures", 27]], classic: [["classic", 2], ["classic", 13], ["classic", 18]] };
+  choose("Steine", "set", [["auto", "Zufällig"], ...Object.entries(SETS).map(([k, v]) => [k, v.label])], k => {
+    const style = styleFor(g.level);
+    return `<rect width="280" height="130" fill="${STYLES[style].background[1]}"/>` + SAMPLES[k].map(([set, m], n) => pictureTile(set, m, suffixOf(style), 26 + n * 80, 7, 0.7)).join("");
+  });
+  choose("Hintergrund", "style", [["auto", "Zufällig"], ...names.map(k => [k, STYLE_NAMES[k] || k])], k => {
+    const v = STYLES[k], set = setFor(g.level);
+    return `<rect width="280" height="112" fill="${v.background[0]}"/><rect y="86" width="280" height="26" fill="${v.bar}"/>`
+      + [0, 1, 2].map(n => pictureTile(set, [0, 9, 20][n], suffixOf(k), 38 + n * 74, 5, 0.55) + `<rect x="${34 + n * 74}" y="91" width="64" height="16" rx="6" fill="${v.button}"/>`).join("");
+  });
+  choose("Buttons", "labels", [["off", "Nur Symbole"], ["on", "Symbole und Text"]]);
+  const row = document.createElement("div"); row.className = "pair"; $("card").append(row);
+  row.append(button("Menü", menu, 1), button("Weiterspielen", resume));
 }
 function report() {
   const lines = p.log.map(e => `V${e.v || "?"} Level ${e.l}${e.t ? ` (${e.t})` : ""}: ${e.r}, ${time(e.s)} min, ${e.n} Steine übrig, Hilfen ${e.u}, falsche Paare ${e.f || 0}, gesperrte Steine getippt ${e.b}, daneben ${e.m}, Steinbreite ${e.w} pt`);
