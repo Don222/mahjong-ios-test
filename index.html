@@ -13,10 +13,10 @@
 <link rel="icon" href="icon.png">
 <style>header{padding-top:max(6px,env(safe-area-inset-top,0px))!important}</style>
 <style>
-:root{color-scheme:dark;--felt:#1d5545;--deep:#123b30;--ivory:#fffaf0;--ink:#1c1a16;--gold:#ffc93c}
+:root{color-scheme:dark;--light:#256652;--felt:#1d5545;--deep:#123b30;--ivory:#fffaf0;--ink:#1c1a16;--gold:#ffc93c}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--felt);color:var(--ivory);font:18px/1.4 -apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(circle at 50% 42%,var(--light),var(--felt) 75%) var(--felt);color:var(--ivory);font:18px/1.4 -apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 14px;background:var(--deep)}
@@ -54,6 +54,7 @@ button:disabled{opacity:.42;cursor:default}
 #card .go.alt{background:#e9dfc9;color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:46px;min-width:58px;padding:0 12px;border-radius:10px;background:#e9dfc9;color:var(--ink);font-weight:600}
+.chips .bg{background:var(--c);color:#fff}.chips .bg[aria-pressed=true]{background:var(--c);outline:4px solid #d98200;outline-offset:2px}
 .chips [aria-pressed=true]{background:#1d5545;color:#fff}
 .row{display:flex;gap:8px;margin-top:10px}
 input,textarea{font:inherit;border:2px solid #a98a56;border-radius:10px;padding:8px 10px;background:#fff;color:var(--ink);width:100%}
@@ -298,18 +299,31 @@ const SETS = { // tile sets, UI-4
   classic: { label: "Klassisch", names: CLASSIC, bodies: {} },
 };
 const ROTATION = ["clear", "pictures"]; // PRG-9
+const BACKGROUNDS = { // UI-15: calm, dark colours so tiles and white text stay readable; [centre, edge, bars]
+  green: ["Grün", "#256652", "#1d5545", "#123b30"],
+  blue: ["Blau", "#2c5880", "#214667", "#142c43"],
+  wine: ["Weinrot", "#743247", "#5b2636", "#3a1621"],
+  violet: ["Violett", "#54477a", "#423761", "#29213f"],
+  slate: ["Grau", "#4d575e", "#3c454b", "#252c31"],
+};
+const bgFor = level => { const all = Object.keys(BACKGROUNDS); return BACKGROUNDS[p.bg] ? p.bg : all[Math.floor((level - 1) / 10) % all.length]; };
+function paint() {
+  const [, light, felt, deep] = BACKGROUNDS[bgFor(g ? g.level : p.level)], root = document.documentElement.style, bar = document.querySelector("meta[name=theme-color]");
+  root.setProperty("--light", light); root.setProperty("--felt", felt); root.setProperty("--deep", deep);
+  if (bar) bar.content = deep;
+}
 const setFor = level => SETS[p.set] ? p.set : ROTATION[Math.floor((level - 1) / 10) % ROTATION.length];
 const LABEL = { undo: "Zurück", shuffle: "Mischen", hint: "Tipp" };
 const STARS_PER_JOKER = 5, MAX_JOKERS = 10; // HLF-5, HLF-6
 const HALO = { opacity: 0.62, solid: 2, fade: 9 }; // half strength at "solid" pt from the tile, gone "fade" pt further out (for 56 pt tiles)
 const GAP = 1.5, FX_MS = 360; // space between tiles in pt, length of the removal effect (EFF-1)
 const time = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-const VERSION = 9; // raise with every build that testers get
+const VERSION = 10; // raise with every build that testers get
 const LAYOUT = 2; // raise when boards change, so an old half-played board is not mixed with a new one
 let checkTimer = 0, lastFx = "";
 
 // p: progress over all levels, g: the running game, both saved after every move (SPS-1)
-let p = { set: "auto", level: 1, stars: {}, done: {}, fails: {}, jokers: 0, log: [] }, g = null;
+let p = { set: "auto", bg: "auto", level: 1, stars: {}, done: {}, fails: {}, jokers: 0, log: [] }, g = null;
 let halos = [];
 let lv = null, els = [], picked = -1, tileW = 0;
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.p) { p = Object.assign(p, s.p); g = s.g; } } catch (e) {}
@@ -362,6 +376,7 @@ function place() { // tile size comes from the screen, so the board also fits iP
 }
 function refresh() {
   const set = setFor(g.level), { names, bodies } = SETS[set];
+  paint();
   els.forEach((e, i) => {
     e.classList.toggle("gone", !g.here[i]); halos[i].classList.toggle("gone", !g.here[i]); e.classList.toggle("sel", i === picked); e.classList.remove("hint");
     e.disabled = !g.here[i]; e.setAttribute("aria-label", names[g.motif[i]]);
@@ -529,14 +544,19 @@ function chips(list) {
 function menu() {
   show("Menü", `${Object.keys(p.stars).length} Sterne, ${p.jokers} Joker. Prototyp Version ${VERSION}, alles bleibt auf diesem Gerät.`, [["Weiterspielen", () => { close(); check(); }], ["Level neu starten", () => go(g.level), 1], ["Testprotokoll", report, 1]]);
   const c = $("card"), h = t => { const e = document.createElement("h3"); e.textContent = t; c.append(e); };
-  h("Steine"); // applies at once here, so testers can compare sets on the same board (the app follows UI-5)
-  const pick = document.createElement("div"); pick.className = "chips";
-  for (const [k, label] of [["auto", "Automatisch"], ...Object.entries(SETS).map(([k, s]) => [k, s.label])]) {
-    const b = document.createElement("button"); b.textContent = label; b.dataset.set = k; b.setAttribute("aria-pressed", p.set === k);
-    b.onclick = () => { p.set = k; refresh(); save(); for (const o of pick.children) o.setAttribute("aria-pressed", o === b); };
-    pick.append(b);
-  }
-  c.append(pick);
+  // both choices apply at once here, so testers can compare on the same board (the app follows UI-5 and UI-15)
+  const choose = (title, key, options) => {
+    h(title); const box = document.createElement("div"); box.className = "chips";
+    for (const [k, label, color] of options) {
+      const b = document.createElement("button"); b.textContent = label; b.dataset[key] = k; b.setAttribute("aria-pressed", p[key] === k);
+      if (color) { b.className = "bg"; b.style.setProperty("--c", color); }
+      b.onclick = () => { p[key] = k; refresh(); save(); for (const o of box.children) o.setAttribute("aria-pressed", o === b); };
+      box.append(b);
+    }
+    c.append(box);
+  };
+  choose("Steine", "set", [["auto", "Automatisch"], ...Object.entries(SETS).map(([k, s]) => [k, s.label])]);
+  choose("Hintergrund", "bg", [["auto", "Automatisch"], ...Object.entries(BACKGROUNDS).map(([k, v]) => [k, v[0], v[2]])]);
   h("Zu einem Level springen"); c.append(chips([1, 21, 100, 205, 500, 1005, 5000, 10000]));
   const row = document.createElement("div"); row.className = "row";
   row.innerHTML = '<input id="num" type="number" inputmode="numeric" min="1" max="10000" placeholder="1 bis 10000" aria-label="Levelnummer"><button>Los</button>';
@@ -557,7 +577,7 @@ function report() {
   });
   add("Alles zurücksetzen", b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Wirklich alles löschen?"; return; }
-    p = { set: "auto", level: 1, stars: {}, done: {}, fails: {}, jokers: 0, log: [] }; g = null; start(1);
+    p = { set: "auto", bg: "auto", level: 1, stars: {}, done: {}, fails: {}, jokers: 0, log: [] }; g = null; start(1);
   }, 1);
   add("Schließen", () => { close(); check(); }, 1);
 }
