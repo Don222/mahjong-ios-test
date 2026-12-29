@@ -304,7 +304,7 @@ const STARS_PER_JOKER = 5, MAX_JOKERS = 10; // HLF-5, HLF-6
 const HALO = { opacity: 0.62, solid: 2, fade: 9 }; // half strength at "solid" pt from the tile, gone "fade" pt further out (for 56 pt tiles)
 const GAP = 1.5, FX_MS = 360; // space between tiles in pt, length of the removal effect (EFF-1)
 const time = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-const VERSION = 8; // raise with every build that testers get
+const VERSION = 9; // raise with every build that testers get
 const LAYOUT = 2; // raise when boards change, so an old half-played board is not mixed with a new one
 let checkTimer = 0, lastFx = "";
 
@@ -375,7 +375,10 @@ function refresh() {
     $(k).disabled = !can(k) || (k === "undo" && !g.hist.length);
   }
 }
-function status() { $("info").textContent = (lv.hard ? "schwer · " : "") + `${g.here.filter(Boolean).length} Steine · ${time(g.sec)}`; } // UI-13
+function status() { // pairs left to clear, UI-13
+  const n = g.here.filter(Boolean).length / 2;
+  $("info").textContent = (lv.hard ? "schwer · " : "") + n + (n === 1 ? " Paar" : " Paare");
+}
 const can = k => g.aids[k] > 0 || p.jokers > 0;
 function pay(k) { if (g.aids[k] > 0) g.aids[k]--; else p.jokers--; g.used++; }
 
@@ -559,7 +562,7 @@ function report() {
   add("Schließen", () => { close(); check(); }, 1);
 }
 $("undo").onclick = undo; $("shuffle").onclick = () => shuffle(); $("hint").onclick = hint; $("menu").onclick = menu;
-setInterval(() => { if (g && !g.logged && !document.hidden && $("veil").hidden) { g.sec++; status(); } }, 1000); // pauses in dialogs and in the background
+setInterval(() => { if (g && !g.logged && !document.hidden && $("veil").hidden) g.sec++; }, 1000); // pauses in dialogs and in the background
 const sizeWatch = new ResizeObserver(place); sizeWatch.observe($("board"));
 start(p.level, true);
 }
