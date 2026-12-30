@@ -77,17 +77,21 @@ button:disabled{opacity:.42;cursor:default}
 #page header{background:none;padding:0}#page h2{margin:0;font-size:23px}
 #page button{border-radius:14px;min-height:52px;font-weight:700}#page .soft{background:var(--button);color:var(--label)}#page .dark{background:var(--bar,var(--deep));color:var(--text)}
 #page .x{width:52px;font-size:24px}
-.tabs{display:flex;flex-wrap:wrap;gap:8px}.tabs button{flex:1 1 5em}
+#page .up{display:flex;align-items:center;justify-content:center;gap:20px;min-height:76px;padding:8px 10px;font-size:21px;line-height:1.2}.up .ic{width:34px;height:34px}.up small{display:block;font-size:18px;font-weight:600}#page .up.top{visibility:hidden}
 .pager{display:grid;grid-template-columns:60px 1fr 60px;align-items:center;text-align:center;font-size:20px;font-weight:600}.pager button{font-size:28px;line-height:1}
 .ten{display:grid;grid-template-columns:repeat(auto-fit,minmax(3.5em,1fr));gap:9px;font-size:17px}
 #page .ten button{position:relative;min-height:5.2em;padding:0;background:none;color:#241a0c;font-size:1em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;opacity:1}
 .ten button>svg:first-child{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.ten span,.ten .ic{position:relative}.ten .ic{width:26px;height:26px}
 .ten .tip{padding-top:.7em!important}#page .ten .lock{color:var(--text)}
-#page .now{animation:calm 2.4s ease-in-out infinite}@keyframes calm{50%{transform:scale(1.06)}} /* EFF-7 */
+/* EFF-7: only the face pulses, growing up from its lower edge, so the shadow below stays the same */
+.lift{--grow:1.1;transform-origin:50% 100%;animation:calm 2s ease-in-out infinite}@keyframes calm{50%{transform:scale(var(--grow))}}
+#page .now{z-index:1}.now .lift{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}.now.tip .lift{padding-top:.7em}
+.now .lift>svg:first-child{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .blocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.4em,1fr));gap:9px;font-size:17px}
-#page .blocks button{min-height:3.7em;padding:3px 4px;font-size:1em;line-height:1.35;background:#fff8e7;color:#241a0c;border-bottom:5px solid var(--back);opacity:1}
-.blocks small{display:block;font-size:.94em}
-#page .blocks .cur{background:#fff;box-shadow:inset 0 0 0 5px #ffc21a,0 0 0 2px #5a2e00}
+#page .blocks button{min-height:4.7em;padding:3px 4px;font-size:1em;line-height:1.35;background:#fff8e7;color:#241a0c;border-bottom:5px solid var(--back);opacity:1}
+.blocks small{display:block;line-height:1}.blocks small .ic{width:1.6em;height:1.6em;vertical-align:middle}.blocks .five{display:flex;justify-content:center;gap:2px}
+#page .blocks .cur{position:relative;z-index:1;display:flex;padding:0 0 5px;background:var(--back);border:0;box-shadow:0 0 0 2px var(--back)}
+.cur .lift{--grow:1.07;flex:1;align-self:stretch;display:flex;flex-direction:column;justify-content:center;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 5px #ffc21a,0 0 0 2px #5a2e00}
 #page .blocks .lock{background:none;color:var(--text);border:2px dashed currentColor}
 .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:4px 10px;font-size:16px}.legend .ic{margin-right:8px}
 #page .item{display:flex;align-items:center;gap:12px;min-height:62px;padding:8px 16px;background:#fff8e7;color:#241a0c;font-size:19px;text-align:left}.item span{flex:1}
@@ -349,7 +353,7 @@ const STARS_PER_JOKER = 5, MAX_JOKERS = 10; // HLF-5, HLF-6
 const HALO = { opacity: 0.62, solid: 2, fade: 9 }; // half strength at "solid" pt from the tile, gone "fade" pt further out (for 56 pt tiles)
 const GAP = 1.5, FX_MS = 360; // space between tiles in pt, length of the removal effect (EFF-1)
 const time = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-const VERSION = 16; // raise with every build that testers get
+const VERSION = 17; // raise with every build that testers get
 const LAYOUT = 2; // raise when boards change, so an old half-played board is not mixed with a new one
 let checkTimer = 0, lastFx = "";
 
@@ -546,6 +550,7 @@ const ICON = { // drawn in a 24 x 24 box
   open: '<path d="M12 2.4l2.9 6.2 6.7.9-4.9 4.7 1.2 6.7L12 17.6l-5.9 3.3 1.2-6.7-4.9-4.7 6.7-.9z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>',
   play: '<path d="M5 3.5L20 12L5 20.5Z" fill="currentColor"/>',
   lock: '<path d="M7.5 11V8a4.5 4.5 0 0 1 9 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="4.5" y="10.5" width="15" height="11" rx="2" fill="currentColor"/>',
+  up: '<path d="M3 12.5L12 4L21 12.5M3 21L12 12.5L21 21" fill="none" stroke="currentColor" stroke-width="3.6"/>',
   hard: '<path d="M4 9L12 2.5L20 9V21.5H4Z" fill="currentColor"/>',
 };
 const icon = (name, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
@@ -629,21 +634,19 @@ function levels(size = 10, page) {
   const now = frontier(), root = openPage("Level", resume);
   if (page === undefined) page = Math.floor((now - 1) / size);
   root.append(bigNext(now));
-  const tabs = make(root, "div", "tabs");
-  for (const n of now > 1000 ? [10, 100, 1000] : [10, 100]) {
-    const b = make(tabs, "button", n === size ? "soft" : "dark", n + "er"); b.setAttribute("aria-pressed", n === size); b.dataset.size = n;
-    b.onclick = () => levels(n, Math.floor(page * size / n)); // stay at the same place when switching
-    if (n < size && Math.floor((now - 1) / size) === page) b.onclick = () => levels(n);
-  }
+  const top = size === (now > 1000 ? 1000 : 100), upper = size * 10, above = Math.floor(page / 10), up = make(root, "button", "soft up" + (top ? " top" : ""));
+  up.innerHTML = `${icon("up")}<span>Ebene hoch<small>${num(above * upper + 1)} – ${num((above + 1) * upper)}</small></span>`; // hidden on the top level, keeps its space
+  up.disabled = top; up.onclick = () => levels(upper, above);
   const from = page * size + 1;
   pager(root, `${num(from)} – ${num(from + size - 1)}`, page, LAST / size, q => levels(size, q));
   if (size === 10) {
     const grid = make(root, "div", "ten");
     for (let l = from; l < from + 10; l++) {
       const hard = l % 10 === 0, state = l === now ? "now" : l < now ? (p.stars[l] ? "star" : "open") : "lock", d = hard ? POINTED : FLAT;
+      const shadow = `<path d="${d}" transform="translate(0 5)" fill="var(--back)"${state === "now" ? ' stroke="var(--back)" stroke-width="9"' : ""}/>`;
       const shape = state === "lock" ? (hard ? `<path d="${d}" fill="var(--deep)"/>` : `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" opacity=".8"/>`)
-        : `<path d="${d}" transform="translate(0 5)" fill="var(--back)"/>` + (state === "now" ? `<path d="${d}" fill="#fff" stroke="#5a2e00" stroke-width="9"/><path d="${d}" fill="none" stroke="#ffc21a" stroke-width="6"/>` : `<path d="${d}" fill="#fff8e7"/>`);
-      const b = make(grid, "button", (state === "now" ? "now" : state === "lock" ? "lock" : "") + (hard ? " tip" : ""), `<svg viewBox="0 0 70 96" preserveAspectRatio="none" aria-hidden="true">${shape}</svg><span>${num(l)}</span>${icon({ now: "play", star: "star", open: "open", lock: "lock" }[state])}`);
+        : state === "now" ? `<path d="${d}" fill="#fff" stroke="#5a2e00" stroke-width="9"/><path d="${d}" fill="none" stroke="#ffc21a" stroke-width="6"/>` : shadow + `<path d="${d}" fill="#fff8e7"/>`;
+      const b = make(grid, "button", (state === "now" ? "now" : state === "lock" ? "lock" : "") + (hard ? " tip" : ""), `<svg viewBox="0 0 70 96" preserveAspectRatio="none" aria-hidden="true">${state === "now" ? shadow : shape}</svg>` + (state === "now" ? `<div class="lift"><svg viewBox="0 0 70 96" preserveAspectRatio="none" aria-hidden="true">${shape}</svg>` : "") + `<span>${num(l)}</span>${icon({ now: "play", star: "star", open: "open", lock: "lock" }[state])}` + (state === "now" ? "</div>" : ""));
       b.setAttribute("aria-label", `Level ${l}${hard ? ", schwer" : ""}, ${{ now: "aktuell", star: "mit Stern", open: "ohne Stern", lock: "gesperrt" }[state]}`);
       b.disabled = state === "lock"; b.onclick = () => play(l);
     }
@@ -653,7 +656,8 @@ function levels(size = 10, page) {
     for (let a = from; a < from + size; a += step) {
       const z = a + step - 1, cur = now >= a && now <= z, lock = a > now; let stars = 0;
       for (let l = a; l <= Math.min(z, now); l++) if (p.stars[l]) stars++;
-      const b = make(grid, "button", cur ? "cur" : lock ? "lock" : "", `${num(a)}–${num(z)}<small>${lock ? icon("lock") : (cur ? icon("play") + " " : "") + icon("star") + ` ${stars} von ${step}`}</small>`);
+      const full = Math.floor(stars * 5 / step), face = `${num(a)}–${num(z)}` + (lock ? `<small>${icon("lock")}</small>` : `<small class="five">${icon("star").repeat(full)}${icon("open").repeat(5 - full)}</small>`);
+      const b = make(grid, "button", cur ? "cur" : lock ? "lock" : "", cur ? `<div class="lift">${face}</div>` : face);
       b.disabled = lock; b.setAttribute("aria-label", `Level ${a} bis ${z}, ${lock ? "gesperrt" : `${stars} von ${step} Sternen`}${cur ? ", aktuell" : ""}`); b.onclick = () => levels(step, (a - 1) / step);
     }
   }
